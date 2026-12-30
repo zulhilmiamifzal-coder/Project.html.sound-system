@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Mini Roblox - Coin Hunt</title>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#9bd7f5;font-family:Arial,sans-serif;touch-action:none}
+#game{display:block;width:100%;height:100%;touch-action:none}
+#hud{position:absolute;top:12px;left:12px;padding:10px 14px;border-radius:12px;background:#14243ddd;color:#fff;font-weight:bold;font-size:17px}
+#tip{position:absolute;top:12px;right:12px;max-width:190px;padding:9px 11px;border-radius:12px;background:#14243ddd;color:#fff;font-size:12px;line-height:1.4}
+#pad{position:absolute;left:14px;bottom:16px;display:grid;grid-template-columns:56px 56px 56px;grid-template-rows:56px 56px;gap:5px}
+#pad button{border:2px solid #fff9;border-radius:14px;background:#18304ddd;color:white;font-size:24px;font-weight:bold;touch-action:none;user-select:none}
+#pad .up{grid-column:2;grid-row:1}#pad .left{grid-column:1;grid-row:2}#pad .down{grid-column:2;grid-row:2}#pad .right{grid-column:3;grid-row:2}
+#restart{position:absolute;right:14px;bottom:18px;border:0;border-radius:12px;padding:12px 15px;background:#ffca35;color:#332400;font-weight:bold;font-size:14px}
+#notice{position:absolute;left:50%;top:42%;transform:translate(-50%,-50%);display:none;background:#13243eee;color:white;padding:20px 25px;border-radius:16px;text-align:center;font-size:22px;font-weight:bold}
+@media(min-width:700px){#pad{opacity:.8}}
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<div id="hud">🪙 Koin: <span id="score">0</span>/12</div>
+<div id="tip">Gerakkan karakter dengan tombol arah.<br>Keyboard: WASD / panah.<br>Kumpulkan semua koin!</div>
+<div id="pad">
+<button class="up" data-dir="up">▲</button>
+<button class="left" data-dir="left">◀</button>
+<button class="down" data-dir="down">▼</button>
+<button class="right" data-dir="right">▶</button>
+</div>
+<button id="restart">↻ Ulangi</button>
+<div id="notice">🎉 MENANG!<br><small>Semua koin terkumpul!</small></div>
+<script>
+(()=>{
+const canvas=document.getElementById('game'),ctx=canvas.getContext('2d');
+const scoreEl=document.getElementById('score'),notice=document.getElementById('notice');
+let W=0,H=0,scale=1,keys={},score=0,player,coins=[],last=0;
+const world={w:1100,h:800};
+function resize(){
+ const dpr=Math.min(devicePixelRatio||1,2);
+ W=innerWidth;H=innerHeight;canvas.width=W*dpr;canvas.height=H*dpr;
+ canvas.style.width=W+'px';canvas.style.height=H+'px';
+ ctx.setTransform(dpr,0,0,dpr,0,0);
+}
+function reset(){
+ score=0;scoreEl.textContent='0';notice.style.display='none';keys={};
+ player={x:world.w/2,y:world.h/2,speed:260,face:1};
+ const spots=[[150,150],[340,120],[550,160],[820,130],[970,280],[180,380],[400,330],[700,390],[930,520],[250,650],[570,650],[850,680]];
+ coins=spots.map(([x,y])=>({x,y,taken:false,phase:Math.random()*6}));
+}
+function rounded(x,y,w,h,r,color){ctx.fillStyle=color;ctx.beginPath();ctx.roundRect(x,y,w,h,r);ctx.fill()}
+function drawWorld(t){
+ ctx.fillStyle='#77c85e';ctx.fillRect(0,0,world.w,world.h);
+ // kotak rumput
+ for(let y=0;y<world.h;y+=70)for(let x=0;x<world.w;x+=70){ctx.fillStyle=((x/70+y/70)%2)?'#70bf58':'#7bc963';ctx.fillRect(x,y,68,68)}
+ // jalan setapak
+ ctx.fillStyle='#cbbd91';ctx.fillRect(490,0,120,world.h);ctx.fillRect(0,340,world.w,105);
+ // pohon hiasan
+ for(const [x,y] of [[90,90],[300,260],[760,230],[1030,100],[90,570],[700,590],[1020,700],[390,740]]){
+  ctx.fillStyle='#80512e';ctx.fillRect(x-9,y,18,34);
+  ctx.fillStyle='#27864a';ctx.beginPath();ctx.arc(x,y-5,28,0,Math.PI*2);ctx.fill();
+  ctx.fillStyle='#3b9c55';ctx.beginPath();ctx.arc(x-12,y-14,15,0,Math.PI*2);ctx.fill();
+ }
+ // batas arena
+ ctx.strokeStyle='#417eaa';ctx.lineWidth=18;ctx.strokeRect(8,8,world.w-16,world.h-16);
+ // koin
+ for(const c of coins){if(c.taken)continue;
+  const bob=Math.sin(t*.004+c.phase)*4;
+  ctx.save();ctx.translate(c.x,c.y+bob);
+  ctx.fillStyle='#d28b00';ctx.beginPath();ctx.ellipse(0,0,15,19,0,0,Math.PI*2);ctx.fill();
+  ctx.fillStyle='#ffd83d';ctx.beginPath();ctx.ellipse(-2,-2,11,15,0,0,Math.PI*2);ctx.fill();
+  ctx.fillStyle='#fff3a1';ctx.font='bold 15px Arial';ctx.textAlign='center';ctx.fillText('$',-1,5);
+  ctx.restore();
+ }
+}
+function drawPlayer(){
+ const x=player.x,y=player.y;
+ // bayangan
+ ctx.fillStyle='#315b35aa';ctx.beginPath();ctx.ellipse(x,y+27,23,9,0,0,Math.PI*2);ctx.fill();
+ // kaki
+ rounded(x-17,y+5,14,25,3,'#253d68');rounded(x+3,y+5,14,25,3,'#253d68');
+ // badan dan lengan
+ rounded(x-21,y-24,42,35,5,'#2878d0');
+ rounded(x-31,y-22,11,32,4,'#eab78d');rounded(x+20,y-22,11,32,4,'#eab78d');
+ // kepala
+ rounded(x-18,y-57,36,34,7,'#f2c49b');
+ rounded(x-19,y-62,38,12,5,'#493025');
+ // wajah
+ ctx.fillStyle='#202020';ctx.beginPath();ctx.arc(x-7,y-43,2.2,0,Math.PI*2);ctx.arc(x+7,y-43,2.2,0,Math.PI*2);ctx.fill();
+ ctx.strokeStyle='#8d493e';ctx.lineWidth=2;ctx.beginPath();ctx.arc(x,y-39,6,.2,Math.PI-.2);ctx.stroke();
+}
+function frame(now){
+ const dt=Math.min((now-last)/1000||0,.04);last=now;
+ let dx=(keys.right?1:0)-(keys.left?1:0),dy=(keys.down?1:0)-(keys.up?1:0);
+ if(dx||dy){const l=Math.hypot(dx,dy);dx/=l;dy/=l;player.x+=dx*player.speed*dt;player.y+=dy*player.speed*dt}
+ player.x=Math.max(38,Math.min(world.w-38,player.x));player.y=Math.max(65,Math.min(world.h-38,player.y));
+ for(const c of coins){if(!c.taken&&Math.hypot(player.x-c.x,player.y-c.y)<34){c.taken=true;score++;scoreEl.textContent=score;if(score===coins.length)notice.style.display='block'}}
+ ctx.clearRect(0,0,W,H);
+ // kamera mengikuti karakter
+ const zoom=Math.min(W/650,H/480,1.15);
+ const viewW=W/zoom,viewH=H/zoom;
+ const camX=Math.max(0,Math.min(world.w-viewW,player.x-viewW/2));
+ const camY=Math.max(0,Math.min(world.h-viewH,player.y-viewH/2));
+ ctx.save();ctx.translate(-camX*zoom,-camY*zoom);ctx.scale(zoom,zoom);
+ drawWorld(now);drawPlayer();ctx.restore();
+ requestAnimationFrame(frame);
+}
+function setDir(dir,on){keys[dir]=on}
+document.querySelectorAll('[data-dir]').forEach(btn=>{
+ const dir=btn.dataset.dir;
+ btn.addEventListener('pointerdown',e=>{e.preventDefault();setDir(dir,true);btn.setPointerCapture(e.pointerId)});
+ const stop=()=>setDir(dir,false);
+ ['pointerup','pointercancel','lostpointercapture'].forEach(ev=>btn.addEventListener(ev,stop));
+});
+const map={arrowup:'up',w:'up',arrowdown:'down',s:'down',arrowleft:'left',a:'left',arrowright:'right',d:'right'};
+addEventListener('keydown',e=>{const d=map[e.key.toLowerCase()];if(d){e.preventDefault();setDir(d,true)}});
+addEventListener('keyup',e=>{const d=map[e.key.toLowerCase()];if(d)setDir(d,false)});
+addEventListener('blur',()=>keys={});
+document.getElementById('restart').addEventListener('click',reset);
+addEventListener('resize',resize);
+resize();reset();requestAnimationFrame(frame);
+})();
+</script>
+</body></html>
